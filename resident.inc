@@ -1,0 +1,18 @@
+#define RES_MAX 32
+static struct {struct uproc p;uint32_t frame[13];unsigned live,ticks,pid;} residents[RES_MAX];
+static unsigned nextpid=1,cursor;
+static void resident_stop(void){for(unsigned i=0;i<RES_MAX;i++)if(residents[i].live){ufree(&residents[i].p);residents[i].live=0;}print("ALL RESIDENTS STOPPED\n");}
+static void resident_start(const char *name){unsigned k=0;while(k<RES_MAX&&residents[k].live)k++;if(k==RES_MAX){print("PROCESS TABLE FULL\n");return;}
+ int i=ram_index(name);if(i<0){print("NOT FOUND\n");return;}
+ static uint8_t b[MC_DATA/2];unsigned n=0;const char *s=ramfiles[i].data;
+ while(*s){int a=hex17(*s++);if(!*s||n==sizeof b){print("INVALID HEX\n");return;}int c=hex17(*s++);if(a<0||c<0){print("INVALID HEX\n");return;}b[n++]=(a<<4)|c;}
+ if(!elf_load(b,n,&residents[k].p)){print("ELF REJECTED\n");return;}
+ for(unsigned j=0;j<13;j++)residents[k].frame[j]=0;
+ residents[k].frame[8]=residents[k].p.entry;residents[k].frame[9]=0x1b;residents[k].frame[10]=0x202;residents[k].frame[11]=residents[k].p.sp;residents[k].frame[12]=0x23;
+ residents[k].ticks=0;residents[k].pid=nextpid++;residents[k].live=1;print("RESIDENT PID: ");print_num(residents[k].pid);print("\n");}
+static void resident_step(void){static U64 last;if(last==timer_ticks)return;for(unsigned j=0;j<RES_MAX;j++){unsigned k=cursor++%RES_MAX;if(!residents[k].live)continue;for(unsigned i=0;i<13;i++)resident_frame[i]=residents[k].frame[i];resident_slice=1;unsigned r=urun(&residents[k].p);resident_slice=0;last=timer_ticks;residents[k].ticks++;if(r!=7){ufree(&residents[k].p);residents[k].live=0;}else for(unsigned i=0;i<13;i++)residents[k].frame[i]=resident_frame[i];break;}}
+static void resident_status(void){for(unsigned i=0;i<RES_MAX;i++)if(residents[i].live){print("PID: ");print_num(residents[i].pid);print(" SLICES: ");print_num(residents[i].ticks);print("\n");}}
+static void resident_pid(const char *s,int kill){unsigned pid=0;if(!*s)return;while(*s){if(*s<'0'||*s>'9'||pid>429496729u)return;unsigned d=*s++-'0';if(pid==429496729u&&d>5)return;pid=pid*10+d;}for(unsigned i=0;i<RES_MAX;i++)if(residents[i].live&&residents[i].pid==pid){if(kill){ufree(&residents[i].p);residents[i].live=0;print("STOPPED\n");}else{uint32_t *t=residents[i].p.p[1];for(unsigned j=0;j<1024;j++)if(t[j]&1){print("VA: ");print_num(UBASE+j*4096);print(t[j]&2?" RW\n":" RO\n");}}return;}print("PID NOT FOUND\n");}
+static void selftest_all(void){unsigned before=allocated_pages;U64 pa=0;print("SELFTEST BEGIN\n");print(fb&&fb->width&&fb->height?"PASS DISPLAY\n":"FAIL DISPLAY\n");print(usable_kib&&region_count?"PASS MEMORY MAP\n":"FAIL MEMORY MAP\n");print((read_cr0()&0x80010000u)==0x80010000u&&!translate(0,&pa)&&(pte((uint32_t)__text_start)&3)==1?"PASS PAGING\n":"FAIL PAGING\n");user_test();batch16(32);apptest17();elf_test();extended_test();desktop_test();hardening_test();print(before==allocated_pages?"PASS PAGE BALANCE\n":"FAIL PAGE BALANCE\n");print(mouse_ready?"PASS MOUSE INITIALIZATION\n":"FAIL MOUSE INITIALIZATION\n");print(mouse_irqs?"PASS IRQ12 OBSERVED\n":"NOT TESTED IRQ12: MOVE MOUSE\n");print(serial_ready?"PASS SERIAL DETECTED\n":"FAIL SERIAL DETECTED\n");print(diskready?"PASS DISK DETECTED\n":"NOT TESTED DISK\n");print("SELFTEST END; REVIEW EACH RESULT\n");}
+
+static void resident_demo(void){const char *name="apps/loop.elf";if(ram_index(name)<0)ram_touch(name);int i=ram_index(name);if(i<0)return;static const char hex[]="7f454c460101010000000000000000000200030001000000000000403400000000000000000000003400200001000000000000000100000054000000000000400000004008000000080000000500000001000000ff0500100040ebf8";for(unsigned j=0;j<sizeof hex;j++)ramfiles[i].data[j]=hex[j];print("RESIDENT DEMO INSTALLED\n");}
