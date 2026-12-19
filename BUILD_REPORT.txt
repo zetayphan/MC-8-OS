@@ -1,0 +1,9 @@
+PASS ISO descriptors, boot catalog, boot and kernel payloads, size bounds
+ISO SHA256: 62bff2e7580ee223d58e1c598b436db27f5f9b4a71e92829f4c8e2b2ce2ddd2d
+PASS repeat build (same local toolchain)
+gcc (Debian 14.2.0-19) 14.2.0
+GNU ld (GNU Binutils for Debian) 2.44
+  433 build/boot.bin
+37208 build/offline.bin
+37641 total
+NOT RUN: emulator boot, reset, keyboard, graphics, runtime tests.
